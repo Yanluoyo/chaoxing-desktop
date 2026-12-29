@@ -160,6 +160,9 @@ export default function App() {
         case 'log':
           pushLog(ev.level || 'info', ev.message || '');
           break;
+        case 'cookiesUpdated':
+          setConfig((prev) => prev ? ({ ...prev, common: { ...prev.common, cookies: ev.cookies || '' } }) : prev);
+          break;
         case 'chapterStart':
           setActiveJobText(`正在准备：${ev.title}`);
           setChapters((prev) => {
@@ -296,7 +299,7 @@ export default function App() {
       return;
     }
     setLoadingCourses(true);
-    const p = invoke('login_and_get_courses', { config }).finally(() => setLoadingCourses(false));
+    const p = invoke('login_and_get_courses', { config: buildPayload(), configPath: configPath || null }).finally(() => setLoadingCourses(false));
     toast.promise(p, {
       loading: '正在登录并拉取课程…',
       success: (list) => `登录成功，共 ${list.length} 个课程条目`,
@@ -340,7 +343,7 @@ export default function App() {
       setJobsDone(0);
       setJobsTotal(0);
       setActiveJobText('初始化任务队列…');
-      await invoke('start_study', { config: buildPayload(), selectedCourses });
+      await invoke('start_study', { config: buildPayload(), selectedCourses, configPath: configPath || null });
       setRunning(true);
       setRunMessage('正在运行…');
     } catch (err) {

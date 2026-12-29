@@ -323,7 +323,6 @@ async fn recover_after_forbidden(
     job: &Job,
     referer: &str,
 ) -> Option<Value> {
-    cx.load_cookies_from_file();
     let refreshed = refresh_video_status(cx, job, referer).await;
     if refreshed.is_some() {
         return refreshed;

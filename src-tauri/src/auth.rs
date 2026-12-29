@@ -62,7 +62,8 @@ impl Chaoxing {
 
     pub async fn login(&self, use_cookies: bool) -> (bool, String) {
         if use_cookies {
-            self.load_cookies_from_file();
+            self.load_cookies_from_config();
+            self.migrate_legacy_cookie_file();
             if self.validate_cookie_session().await {
                 let name = self.get_name().await;
                 if !name.is_empty() {
@@ -116,7 +117,7 @@ impl Chaoxing {
                 let status_ok = v.get("status").and_then(|s| s.as_bool()).unwrap_or(false)
                     || v.get("status").and_then(|s| s.as_i64()).unwrap_or(0) == 1;
                 if r.ok() && status_ok {
-                    self.save_cookies().await;
+                    self.save_cookies_to_config();
                     let name = self.get_name().await;
                     if !name.is_empty() {
                         log::info!("当前登录用户: {name}");

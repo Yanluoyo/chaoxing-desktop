@@ -30,7 +30,7 @@ impl HttpResp {
 pub struct Chaoxing {
     pub http: reqwest::Client,
     pub jar: Arc<reqwest::cookie::Jar>,
-    pub cookies_path: PathBuf,
+    pub config_path: RwLock<PathBuf>,
     pub flat_cookies: RwLock<HashMap<String, String>>,
     pub username: RwLock<String>,
     pub password: RwLock<String>,
@@ -49,7 +49,7 @@ pub fn default_headers_map() -> HeaderMap {
 }
 
 impl Chaoxing {
-    pub fn new(cookies_path: PathBuf) -> anyhow::Result<Self> {
+    pub fn new(config_path: PathBuf) -> anyhow::Result<Self> {
         let jar = Arc::new(reqwest::cookie::Jar::default());
         let mut default_headers = default_headers_map();
         default_headers.insert("Accept", HeaderValue::from_static("*/*"));
@@ -63,7 +63,7 @@ impl Chaoxing {
         Ok(Self {
             http,
             jar,
-            cookies_path,
+            config_path: RwLock::new(config_path),
             flat_cookies: RwLock::new(HashMap::new()),
             username: RwLock::new(String::new()),
             password: RwLock::new(String::new()),
@@ -82,8 +82,8 @@ impl Chaoxing {
         !self.username.read().unwrap().is_empty() && !self.password.read().unwrap().is_empty()
     }
 
-    pub fn load_cookies_from_file(&self) {
-        let parsed = Self::parse_cookie_file(&self.cookies_path);
+    pub fn set_cookies_str(&self, raw: &str) {
+        let parsed = Self::parse_cookie_str(raw);
         if !parsed.is_empty() {
             self.apply_flat_cookies(&parsed);
             let mut fc = self.flat_cookies.write().unwrap();
@@ -93,17 +93,62 @@ impl Chaoxing {
         }
     }
 
-    pub fn parse_cookie_file(path: &Path) -> HashMap<String, String> {
+    pub fn set_config_path(&self, path: PathBuf) {
+        *self.config_path.write().unwrap() = path;
+    }
+
+    pub fn config_file_path(&self) -> PathBuf {
+        self.config_path.read().unwrap().clone()
+    }
+
+    pub fn load_cookies_from_config(&self) {
+        let mut defaults = configparser::ini::IniDefault::default();
+        defaults.enable_inline_comments = false;
+        let mut ini = configparser::ini::Ini::new_from_defaults(defaults);
+        if ini.load(self.config_file_path().to_string_lossy().to_string()).is_ok() {
+            if let Some(raw) = ini.get("common", "cookies") {
+                self.set_cookies_str(&raw);
+            }
+        }
+    }
+
+    /// One-time migration: absorb a legacy `cookies.txt` sitting next to `config.ini`.
+    pub fn migrate_legacy_cookie_file(&self) {
+        let cfg_path = self.config_file_path();
+        let legacy = cfg_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("cookies.txt");
+        if let Ok(text) = std::fs::read_to_string(&legacy) {
+            self.set_cookies_str(&text);
+            if !self.flat_cookies.read().unwrap().is_empty() {
+                self.save_cookies_to_config();
+                let _ = std::fs::remove_file(&legacy);
+            }
+        }
+    }
+
+    pub fn parse_cookie_str(raw: &str) -> HashMap<String, String> {
         let mut map = HashMap::new();
-        if let Ok(content) = std::fs::read_to_string(path) {
-            for item in content.trim().split(';') {
-                let item = item.trim();
-                if item.is_empty() {
-                    continue;
+        let trimmed = raw.trim().trim_start_matches('\u{feff}').trim();
+        // Also accept a JSON object (e.g. copied from a browser devtools script).
+        if trimmed.starts_with('{') {
+            if let Ok(serde_json::Value::Object(obj)) = serde_json::from_str::<serde_json::Value>(trimmed) {
+                for (k, v) in obj {
+                    if let Some(s) = v.as_str() {
+                        map.insert(k, s.to_string());
+                    }
                 }
-                if let Some((k, v)) = item.split_once('=') {
-                    map.insert(k.to_string(), v.to_string());
-                }
+                return map;
+            }
+        }
+        for item in trimmed.split(';') {
+            let item = item.trim();
+            if item.is_empty() {
+                continue;
+            }
+            if let Some((k, v)) = item.split_once('=') {
+                map.insert(k.trim().to_string(), v.trim().to_string());
             }
         }
         map
@@ -137,8 +182,7 @@ impl Chaoxing {
         }
     }
 
-    pub async fn save_cookies(&self) {
-        // Also pull jar cookies from main domains so redirect-set cookies are included
+    pub fn cookie_string(&self) -> String {
         let mut merged: HashMap<String, String> = self.flat_cookies.read().unwrap().clone();
         for u in [
             "https://mooc1.chaoxing.com/",
@@ -161,16 +205,21 @@ impl Chaoxing {
                 }
             }
         }
-        *self.flat_cookies.write().unwrap() = merged.clone();
-        let text = merged
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join(";");
-        if let Some(parent) = self.cookies_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        let mut pairs: Vec<String> = merged.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        pairs.sort();
+        pairs.join(";")
+    }
+
+    /// Persist merged cookies into `cookies=` under `[common]` in `config.ini`,
+    /// preserving all other sections, keys and comments in the file.
+    pub fn save_cookies_to_config(&self) {
+        let text = self.cookie_string();
+        if text.is_empty() {
+            return;
         }
-        let _ = std::fs::write(&self.cookies_path, text);
+        if write_cookie_line(&self.config_file_path(), &text).is_ok() {
+            crate::emit_event(crate::runner::AppEvent::CookiesUpdated { cookies: text });
+        }
     }
 
     pub fn get_cookie(&self, name: &str) -> Option<String> {
@@ -376,4 +425,132 @@ pub fn kv(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect()
+}
+
+/// Replace or insert `cookies=<value>` under `[common]` without touching other lines.
+pub fn write_cookie_line(path: &Path, value: &str) -> std::io::Result<()> {
+    let existing = std::fs::read_to_string(path).unwrap_or_default();
+    if existing.trim().is_empty() {
+        let content = format!("[common]\ncookies={value}\n");
+        return write_atomic(path, &content);
+    }
+
+    let mut out: Vec<String> = Vec::new();
+    let mut in_common = false;
+    let mut common_seen = false;
+    let mut replaced = false;
+
+    for line in existing.lines() {
+        let t = line.trim();
+        let is_section = t.starts_with('[') && t.contains(']');
+        if is_section {
+            if in_common && !replaced {
+                let mut blank_tail = Vec::new();
+                while out.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
+                    blank_tail.push(out.pop().unwrap());
+                }
+                out.push(format!("cookies={value}"));
+                blank_tail.reverse();
+                out.extend(blank_tail);
+                replaced = true;
+            }
+            let section_name = t.trim_start_matches('[').split(']').next().unwrap_or("").trim();
+            in_common = section_name.eq_ignore_ascii_case("common");
+            if in_common {
+                common_seen = true;
+            }
+            out.push(line.to_string());
+            continue;
+        }
+
+        let is_cookies_key = if in_common {
+            line.split_once('=')
+                .map(|(k, _)| k.trim().eq_ignore_ascii_case("cookies"))
+                .unwrap_or(false)
+        } else {
+            false
+        };
+        if is_cookies_key && !replaced {
+            out.push(format!("cookies={value}"));
+            replaced = true;
+        } else {
+            out.push(line.to_string());
+        }
+    }
+
+    if !replaced {
+        if common_seen {
+            out.push(format!("cookies={value}"));
+        } else {
+            if !out.is_empty() && !out.last().unwrap().trim().is_empty() {
+                out.push(String::new());
+            }
+            out.push("[common]".to_string());
+            out.push(format!("cookies={value}"));
+        }
+    }
+
+    write_atomic(path, &(out.join("\n") + "\n"))
+}
+
+fn write_atomic(path: &Path, content: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tmp = path.with_extension("ini.tmp");
+    std::fs::write(&tmp, content)?;
+    std::fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod cookie_store_tests {
+    use super::*;
+
+    #[test]
+    fn parse_cookie_str_supports_semicolon_and_json() {
+        let m = Chaoxing::parse_cookie_str("_uid=123; vc3=abc ; empty= ");
+        assert_eq!(m.get("_uid").map(|s| s.as_str()), Some("123"));
+        assert_eq!(m.get("vc3").map(|s| s.as_str()), Some("abc"));
+        assert_eq!(m.get("empty").map(|s| s.as_str()), Some(""));
+
+        let bom = Chaoxing::parse_cookie_str("\u{feff}_uid=777; vc3=x");
+        assert_eq!(bom.get("_uid").map(|s| s.as_str()), Some("777"));
+
+        let j = Chaoxing::parse_cookie_str(r#"{"_uid":"456","fid":"1024"}"#);
+        assert_eq!(j.get("_uid").map(|s| s.as_str()), Some("456"));
+        assert_eq!(j.get("fid").map(|s| s.as_str()), Some("1024"));
+    }
+
+    #[test]
+    fn write_cookie_line_preserves_other_sections_comments_and_updates_in_place() {
+        let dir = std::env::temp_dir().join(format!("cx_cookie_line_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ini = dir.join("config.ini");
+
+        // 1. Create from nothing
+        write_cookie_line(&ini, "a=1;b=2").unwrap();
+        let text1 = std::fs::read_to_string(&ini).unwrap();
+        assert!(text1.contains("[common]\ncookies=a=1;b=2"));
+
+        // 2. Insert into existing [common] while keeping comments and following sections
+        std::fs::write(&ini, "; my comment\n[common]\nusername=u1\npassword=p1\n\n[tiku]\nkey=sk-xxx\n").unwrap();
+        write_cookie_line(&ini, "_uid=9").unwrap();
+        let text2 = std::fs::read_to_string(&ini).unwrap();
+        assert!(text2.starts_with("; my comment\n[common]\nusername=u1\npassword=p1\ncookies=_uid=9\n"), "ACTUAL:\n{}", text2);
+        assert!(text2.contains("[tiku]\nkey=sk-xxx"));
+        assert_eq!(text2.matches("cookies=").count(), 1);
+
+        // 3. Replace existing cookie line without duplicating
+        write_cookie_line(&ini, "_uid=10").unwrap();
+        let text3 = std::fs::read_to_string(&ini).unwrap();
+        assert!(text3.contains("cookies=_uid=10\n"));
+        assert!(!text3.contains("cookies=_uid=9\n"));
+        assert_eq!(text3.matches("cookies=").count(), 1);
+
+        // 4. INI roundtrip via AppConfig reads cookies cleanly
+        let cfg = crate::config::AppConfig::load_from_file(&ini).unwrap();
+        assert_eq!(cfg.common.cookies, "_uid=10");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

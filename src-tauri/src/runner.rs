@@ -17,6 +17,9 @@ pub enum AppEvent {
         level: String,
         message: String,
     },
+    CookiesUpdated {
+        cookies: String,
+    },
     ChapterStart {
         #[serde(rename = "pointId")]
         point_id: String,

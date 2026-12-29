@@ -13,6 +13,7 @@ pub fn str_to_bool(v: &str) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommonConfig {
     pub use_cookies: bool,
+    pub cookies: String,
     pub username: String,
     pub password: String,
     pub course_list: Vec<String>,
@@ -32,6 +33,7 @@ impl Default for CommonConfig {
     fn default() -> Self {
         Self {
             use_cookies: false,
+            cookies: String::new(),
             username: String::new(),
             password: String::new(),
             course_list: Vec::new(),
@@ -98,6 +100,9 @@ impl AppConfig {
             let get = |k: &str| common.get(k).and_then(|v| v.as_deref()).map(|s| s.trim().to_string());
             if let Some(v) = get("use_cookies") {
                 cfg.common.use_cookies = str_to_bool(&v);
+            }
+            if let Some(v) = get("cookies") {
+                cfg.common.cookies = v;
             }
             if let Some(v) = get("username") {
                 cfg.common.username = v;
@@ -166,6 +171,7 @@ impl AppConfig {
         };
         let mut out = String::from("[common]\n");
         out.push_str(&format!("use_cookies={}\n", b(self.common.use_cookies)));
+        out.push_str(&format!("cookies={}\n", self.common.cookies));
         out.push_str(&format!("username={}\n", self.common.username));
         out.push_str(&format!("password={}\n", self.common.password));
         out.push_str(&format!("course_list={}\n", cl));

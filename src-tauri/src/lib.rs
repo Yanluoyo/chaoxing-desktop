@@ -36,7 +36,6 @@ impl log::Log for BridgeLogger {
         if !self.enabled(record.metadata()) {
             return;
         }
-        let line = format!("{}", record.args());
         let msg = format!("{}", record.args());
         if let Some(app) = APP_HANDLE.get() {
             let _ = app.emit(
@@ -47,7 +46,7 @@ impl log::Log for BridgeLogger {
                 },
             );
         } else {
-            println!("[{}] {}", record.level(), line);
+            println!("[{}] {}", record.level(), msg);
         }
     }
 
@@ -55,6 +54,12 @@ impl log::Log for BridgeLogger {
 }
 
 static LOGGER: BridgeLogger = BridgeLogger;
+
+pub(crate) fn emit_event(ev: runner::AppEvent) {
+    if let Some(app) = APP_HANDLE.get() {
+        let _ = app.emit("app-event", ev);
+    }
+}
 
 pub struct AppState {
     pub work_dir: PathBuf,
@@ -127,9 +132,16 @@ async fn pick_config_file(
 }
 
 #[tauri::command]
-async fn login_and_get_courses(app: AppHandle, state: tauri::State<'_, AppState>, config: AppConfig) -> Result<Vec<Course>, String> {
-    let cookies_path = state.work_dir.join("cookies.txt");
-    // Scope the mutex guard explicitly so it drops before any re-lock inside the None arm.
+async fn login_and_get_courses(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    config: AppConfig,
+    config_path: Option<String>,
+) -> Result<Vec<Course>, String> {
+    let target_cfg = match &config_path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
+        _ => state.default_config_path.clone(),
+    };
     let existing_cx = {
         let guard = state.cx.lock().await;
         guard.clone()
@@ -137,18 +149,22 @@ async fn login_and_get_courses(app: AppHandle, state: tauri::State<'_, AppState>
     let cx = match existing_cx {
         Some(existing) => existing,
         None => {
-            let c = Arc::new(Chaoxing::new(cookies_path.clone()).map_err(|e| e.to_string())?);
+            let c = Arc::new(Chaoxing::new(target_cfg.clone()).map_err(|e| e.to_string())?);
             *state.cx.lock().await = Some(c.clone());
             c
         }
     };
+    cx.set_config_path(target_cfg);
+    if !config.common.cookies.trim().is_empty() {
+        cx.set_cookies_str(&config.common.cookies);
+    }
     cx.set_credentials(&config.common.username, &config.common.password);
     let (ok, msg) = cx.login(config.common.use_cookies).await;
     if !ok {
         log::warn!("登录失败: {msg}");
         return Err(msg);
     }
-    cx.save_cookies().await;
+    cx.save_cookies_to_config();
     let courses = cx.get_course_list().await.map_err(|e| format!("获取课程列表失败: {e}"))?;
     let _ = app.emit("app-event", runner::AppEvent::Log {
         level: "info".to_string(),
@@ -158,7 +174,12 @@ async fn login_and_get_courses(app: AppHandle, state: tauri::State<'_, AppState>
 }
 
 #[tauri::command]
-async fn start_study(app: AppHandle, config: AppConfig, selected_courses: Vec<Course>) -> Result<(), String> {
+async fn start_study(
+    app: AppHandle,
+    config: AppConfig,
+    selected_courses: Vec<Course>,
+    config_path: Option<String>,
+) -> Result<(), String> {
     if selected_courses.is_empty() {
         return Err("请至少选择一门课程".to_string());
     }
@@ -191,9 +212,12 @@ async fn start_study(app: AppHandle, config: AppConfig, selected_courses: Vec<Co
     *app.state::<AppState>().running_cancel.lock().unwrap() = Some(cancel.clone());
 
     let work_dir = app.state::<AppState>().work_dir.clone();
+    let target_cfg = match &config_path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
+        _ => app.state::<AppState>().default_config_path.clone(),
+    };
     let app_handle = app.clone();
     tokio::spawn(async move {
-        let cookies_path = work_dir.join("cookies.txt");
         let cx = {
             let st = app_handle.state::<AppState>();
             let guard = st.cx.lock().await;
@@ -201,12 +225,18 @@ async fn start_study(app: AppHandle, config: AppConfig, selected_courses: Vec<Co
         };
         let cx = match cx {
             Some(c) => c,
-            None => Arc::new(Chaoxing::new(cookies_path).expect("build chaoxing client")),
+            None => Arc::new(Chaoxing::new(target_cfg.clone()).expect("build chaoxing client")),
         };
+        cx.set_config_path(target_cfg);
         cx.set_credentials(&config.common.username, &config.common.password);
-        // Ensure cookies from previous session are loaded for fresh client instances
-        if config.common.use_cookies {
-            cx.load_cookies_from_file();
+        if !config.common.cookies.trim().is_empty() {
+            cx.set_cookies_str(&config.common.cookies);
+        } else if config.common.use_cookies {
+            cx.load_cookies_from_config();
+        }
+        cx.migrate_legacy_cookie_file();
+        if !cx.config_file_path().exists() {
+            let _ = config.save_to_file(cx.config_file_path());
         }
 
         let cache_path = work_dir.join("cache.json");
@@ -264,7 +294,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let _ = APP_HANDLE.set(app.handle().clone());
-            // Store config.ini, cookies.txt and cache.json in the runtime working directory
+            // Store config.ini (including cookies) and cache.json in the runtime working directory
             // (falls back to the executable's directory if CWD cannot be queried).
             let work_dir = std::env::current_dir().unwrap_or_else(|_| {
                 std::env::current_exe()

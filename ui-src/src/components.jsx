@@ -77,6 +77,22 @@ export function TextInput({ value, onChange, type = 'text', placeholder = '', mo
   );
 }
 
+export function TextArea({ value, onChange, placeholder = '', mono = false, rows = 3, ariaLabel }) {
+  return (
+    <textarea
+      value={value ?? ''}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      rows={rows}
+      onChange={(e) => onChange(e.target.value)}
+      className={`input${mono ? ' mono-input' : ''}`}
+      style={{ width: '100%' }}
+      spellCheck={false}
+      autoComplete="off"
+    />
+  );
+}
+
 export function SelectInput({ value, onChange, options, width, ariaLabel }) {
   return (
     <div className="select-wrap">

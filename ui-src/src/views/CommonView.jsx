@@ -1,5 +1,5 @@
 import React from 'react';
-import { Group, SwitchRow, FieldRow, TextInput, SelectInput, SpeedSlider } from '../components.jsx';
+import { Group, SwitchRow, FieldRow, TextInput, TextArea, SelectInput, SpeedSlider } from '../components.jsx';
 
 export default function CommonView({ config, setCommon }) {
   const common = config.common;
@@ -10,10 +10,25 @@ export default function CommonView({ config, setCommon }) {
           <Group label="账号与登录方式">
             <SwitchRow
               label="优先使用 Cookie 登录"
-              desc="使用本地 cookies.txt 免密登录；Cookie 失效时自动回退账号密码"
+              desc="使用 config.ini 中保存的 Cookie 免密登录；Cookie 失效时自动回退账号密码"
               checked={!!common.use_cookies}
               onChange={(v) => setCommon('use_cookies', v)}
             />
+            {!!common.use_cookies && (
+              <FieldRow
+                label="登录 Cookie（自动保存）"
+                desc="登录成功后自动写入 config.ini 的 cookies 字段；也可手动粘贴 k=v; ... 格式的 Cookie"
+                stack
+              >
+                <TextArea
+                  value={common.cookies}
+                  onChange={(v) => setCommon('cookies', v)}
+                  placeholder="uname=...; _uid=...; vc3=..."
+                  mono
+                  rows={3}
+                />
+              </FieldRow>
+            )}
             <FieldRow label="手机号 / 超星账号">
               <TextInput value={common.username} onChange={(v) => setCommon('username', v)} placeholder="11 位手机号" width={185} />
             </FieldRow>

@@ -715,7 +715,7 @@ mod tests {
     #[tokio::test]
     async fn learning_count_zero_targets_or_empty_points_return_zero() {
         let dir = std::env::temp_dir().join(format!("cx_test_{}", uuid::Uuid::new_v4()));
-        let cx = Chaoxing::new(dir.join("cookies.txt")).unwrap();
+        let cx = Chaoxing::new(dir.join("config.ini")).unwrap();
         let c = sample_course();
         let cancel = CancellationToken::new();
         assert_eq!(

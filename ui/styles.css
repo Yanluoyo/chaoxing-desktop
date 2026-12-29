@@ -55,8 +55,13 @@
   --shadow-popover: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 10px 30px rgba(0, 0, 0, 0.12);
   --shadow-thumb: 0 0 0 0.5px rgba(0, 0, 0, 0.12);
 
-  --console-bg: #141416;
-  --console-text: #d4d4d8;
+  --console-bg: #f6f6f4;
+  --console-text: #27272a;
+  --console-time: #a1a1aa;
+  --console-info: #2563eb;
+  --console-warn: #b45309;
+  --console-error: #dc2626;
+  --console-empty: #a1a1aa;
 
   --radius-lg: 12px;
   --radius-md: 9px;
@@ -108,6 +113,12 @@
   --shadow-thumb: 0 0 0 0.5px rgba(0, 0, 0, 0.28);
 
   --console-bg: #101012;
+  --console-text: #d4d4d8;
+  --console-time: #636366;
+  --console-info: #64b5f6;
+  --console-warn: #fbbf24;
+  --console-error: #ff6b60;
+  --console-empty: #52525b;
 
   color-scheme: dark;
 }
@@ -1069,6 +1080,7 @@ number-flow {
   overflow-y: auto;
   background: var(--console-bg);
   color: var(--console-text);
+  border: 0.5px solid var(--border-hairline);
   border-radius: var(--radius-md);
   padding: 10px 13px;
   font-family: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
@@ -1080,16 +1092,23 @@ number-flow {
 }
 
 .log-line { display: flex; gap: 9px; align-items: baseline; padding: 0.5px 0; }
-.log-time { color: #636366; flex-shrink: 0; }
+.log-time { color: var(--console-time); flex-shrink: 0; }
 .log-level { width: 38px; flex-shrink: 0; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; }
-.log-level.info { color: #64b5f6; }
-.log-level.warn, .log-level.warning { color: #fbbf24; }
-.log-level.error { color: #ff6b60; }
-.log-msg { color: #d4d4d8; white-space: pre-wrap; word-break: break-word; flex: 1; }
-.log-line.warning .log-msg, .log-line.warn .log-msg { color: #fde68a; }
-.log-line.error .log-msg { color: #fca5a5; }
+.log-level.info { color: var(--console-info); }
+.log-level.warn, .log-level.warning { color: var(--console-warn); }
+.log-level.error { color: var(--console-error); }
+.log-msg { color: var(--console-text); white-space: pre-wrap; word-break: break-word; flex: 1; }
+.log-line.warning .log-msg, .log-line.warn .log-msg { color: var(--console-warn); }
+.log-line.error .log-msg { color: var(--console-error); }
 
-.console-empty { color: #52525b; padding: 12px 2px; }
+.console-empty { color: var(--console-empty); padding: 12px 2px; }
+
+textarea.input {
+  min-height: 68px;
+  resize: vertical;
+  line-height: 1.5;
+  padding: 8px 10px;
+}
 
 /* ==========================================================================
    macOS-style Grouped Settings Lists (apple-design §16 grouping & mapping)
