@@ -68,7 +68,7 @@
 
 ## 快速上手
 
-1. **获取程序**：从本仓库 [Releases](../../releases) 页面下载编译好的 `chaoxing-desktop.exe`（或按下文自行编译），放入任意文件夹后双击运行。
+1. **获取程序**：从本仓库 [Releases](https://github.com/Yanluoyo/chaoxing-desktop/releases) 页面下载编译好的 `chaoxing-desktop.exe`（或按下文自行编译），放入任意文件夹后双击运行。
 2. **填写账号**：进入左侧「**通用设置**」，填写超星手机号与密码（或开启 Cookie 登录），点击右上角「**保存配置**」。默认保存路径为程序运行目录下的 `config.ini`。
 3. **配置题库**：进入「**题库与答题**」，按需开启言溪题库（填 Token）、GO 题库、LIKE 知识库或 OpenAI 兼容大模型等渠道，并填写对应密钥。修改后记得点击「保存配置」。
 4. **拉取并勾选课程**：回到「**课程任务**」，点击「**登录并拉取课程**」。登录成功后左侧会列出全部课程，勾选需要学习的课程（可用搜索框快速过滤）。
@@ -103,7 +103,7 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.com/<你的GitHub用户名>/chaoxing-desktop.git
+git clone https://github.com/Yanluoyo/chaoxing-desktop.git
 cd chaoxing-desktop
 
 # 运行后端单元测试（含字体黄金向量、AES 加解密、答案比对、登录加密等测试）
@@ -193,7 +193,7 @@ chaoxing-desktop/
 
 ```bash
 # 在 GitHub 网页新建一个空仓库后（不要勾选自动初始化 README）
-git remote add origin https://github.com/<你的GitHub用户名>/chaoxing-desktop.git
+git remote add origin https://github.com/Yanluoyo/chaoxing-desktop.git
 git push -u origin main
 
 # 发布一个版本：打 tag 并推送，GitHub Actions 会自动构建并发布 Release
