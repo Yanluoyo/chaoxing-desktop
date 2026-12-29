@@ -1,0 +1,36 @@
+[package]
+name = "chaoxing-desktop"
+version = "0.1.0"
+description = "超星学习通自动任务助手（Rust + Tauri 2 原生桌面客户端）"
+authors = ["chaoxing-desktop contributors"]
+license = "GPL-3.0-only"
+edition = "2021"
+
+[lib]
+name = "chaoxing_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+reqwest = { version = "0.12", default-features = false, features = ["cookies", "json", "native-tls", "gzip", "deflate"] }
+scraper = "0.23"
+aes = "0.8"
+cbc = "0.1"
+base64 = "0.22"
+md5 = "0.7"
+regex = "1"
+anyhow = "1"
+thiserror = "2"
+rand = "0.8"
+uuid = { version = "1", features = ["v4"] }
+configparser = "3"
+rfd = "0.15"
+log = "0.4"
+async-trait = "0.1"
