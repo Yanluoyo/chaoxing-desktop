@@ -1,5 +1,12 @@
 import React from 'react';
-import { Group, SwitchRow, FieldRow, TextInput, TextArea, SelectInput, SpeedSlider } from '../components.jsx';
+import { Group, SwitchRow, FieldRow, TextInput, TextArea, SelectInput } from '../components.jsx';
+
+const SPEED_OPTIONS = [
+  { value: 1.0, label: '1×' },
+  { value: 1.25, label: '1.25×' },
+  { value: 1.5, label: '1.5×' },
+  { value: 2.0, label: '2×' },
+];
 
 export default function CommonView({ config, setCommon }) {
   const common = config.common;
@@ -52,14 +59,27 @@ export default function CommonView({ config, setCommon }) {
 
         <div className="settings-col">
           <Group label="执行与并发参数">
-            <div className="group-row">
+            <div className="group-row stack">
               <div className="row-text">
                 <div className="row-label">视频播放倍速</div>
-                <div className="row-desc">超星允许的安全区间（1.0 – 2.0）</div>
+                <div className="row-desc">建议直接选最高</div>
               </div>
-              <div className="row-control">
-                <SpeedSlider value={Number(common.speed) || 1} onChange={(v) => setCommon('speed', Math.round(v * 10) / 10)} />
-                <span className="value-pill">{(Number(common.speed) || 1).toFixed(1)}×</span>
+              <div className="speed-segmented" role="group" aria-label="视频播放倍速">
+                {SPEED_OPTIONS.map((opt) => {
+                  const current = Number(common.speed) || 1;
+                  const active = Math.abs(current - opt.value) < 0.01;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`speed-segment-btn${active ? ' active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => setCommon('speed', opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <FieldRow label="同时进行的章节数量 jobs" desc="默认 4 个并发章节，请勿设置过高">

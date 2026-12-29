@@ -1,5 +1,5 @@
 import React from 'react';
-import { Switch, Checkbox, Slider, Tooltip } from '@base-ui/react';
+import { Switch, Checkbox, Tooltip } from '@base-ui/react';
 import { Check, Minus, ChevronDown } from 'lucide-react';
 
 /** Animated numeric readout via NumberFlow (custom element, update(value) API). */
@@ -152,23 +152,3 @@ export function FieldRow({ label, desc, children, stack = false }) {
   );
 }
 
-export function SpeedSlider({ value, onChange }) {
-  return (
-    <Slider.Root
-      className="slider-root"
-      value={value}
-      min={1}
-      max={2}
-      step={0.1}
-      onValueChange={(v) => onChange(Number(v))}
-      aria-label="视频倍速"
-    >
-      <Slider.Control className="slider-control">
-        <Slider.Track className="slider-track">
-          <Slider.Indicator className="slider-indicator" />
-          <Slider.Thumb className="slider-thumb" />
-        </Slider.Track>
-      </Slider.Control>
-    </Slider.Root>
-  );
-}

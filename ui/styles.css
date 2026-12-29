@@ -1269,56 +1269,52 @@ select.input {
   transform: translateX(15px);
 }
 
-/* Base UI Slider */
-.slider-root {
+/* Speed preset segmented control */
+.speed-segmented {
   display: flex;
   align-items: center;
-  width: 148px;
-  touch-action: none;
-}
-
-.slider-control { width: 100%; padding: 8px 0; cursor: pointer; }
-
-.slider-track {
-  position: relative;
-  height: 4px;
+  gap: 2px;
   width: 100%;
-  border-radius: 99px;
-  background: var(--bg-active);
-  overflow: visible;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-inset);
 }
 
-.slider-indicator {
-  height: 100%;
-  border-radius: 99px;
-  background: var(--accent);
-}
-
-.slider-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: var(--shadow-thumb);
-  outline: none;
-  cursor: grab;
-  transition: box-shadow 150ms ease, transform 150ms var(--ease-out);
-}
-
-.slider-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.slider-thumb:active { cursor: grabbing; transform: scale(1.08); }
-
-.value-pill {
-  min-width: 44px;
-  text-align: center;
+.speed-segment-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  padding: 3px 8px;
+  flex: 1;
+  padding: 5px 10px;
   border-radius: 6px;
-  background: var(--bg-inset);
-  color: var(--text-primary);
-  margin-left: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: center;
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .speed-segment-btn:hover:not(.active) {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+}
+
+.speed-segment-btn:active { transform: scale(0.97); }
+
+.speed-segment-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.speed-segment-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* Inline callout (status / warning / error) */

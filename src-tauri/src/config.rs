@@ -51,6 +51,27 @@ impl Default for CommonConfig {
     }
 }
 
+/// Speed presets supported by the official Chaoxing video player.
+pub const SPEED_PRESETS: [f64; 4] = [1.0, 1.25, 1.5, 2.0];
+
+/// Snap any requested speed to the closest official Chaoxing player preset.
+pub fn normalize_speed(v: f64) -> f64 {
+    if !v.is_finite() || v <= 0.0 {
+        return 1.0;
+    }
+    SPEED_PRESETS
+        .iter()
+        .copied()
+        .min_by(|a, b| {
+            let da = (a - v).abs();
+            let db = (b - v).abs();
+            da.partial_cmp(&db)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        })
+        .unwrap_or(1.0)
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AppConfig {
     pub common: CommonConfig,
@@ -92,7 +113,10 @@ impl AppConfig {
         let mut defaults = IniDefault::default();
         defaults.enable_inline_comments = false;
         let mut ini = Ini::new_from_defaults(defaults);
-        ini.load(path_ref.to_string_lossy().to_string())
+        // Strip UTF-8 BOM (e.g. from Windows Notepad) so the first section header parses cleanly.
+        let raw_text = std::fs::read_to_string(path_ref)?;
+        let clean_text = raw_text.trim_start_matches('\u{feff}').to_string();
+        ini.read(clean_text)
             .map_err(|e| anyhow::anyhow!(e))?;
         let mut cfg = Self::with_defaults();
 
@@ -119,7 +143,7 @@ impl AppConfig {
                     .collect();
             }
             if let Some(v) = get("speed").and_then(|s| s.parse::<f64>().ok()) {
-                cfg.common.speed = v.clamp(1.0, 2.0);
+                cfg.common.speed = normalize_speed(v);
             }
             if let Some(v) = get("jobs").and_then(|s| s.parse::<usize>().ok()) {
                 cfg.common.jobs = v.max(1);
@@ -234,5 +258,31 @@ mod tests {
         assert_eq!(loaded2.common.speed, 1.5);
         assert_eq!(loaded2.tiku.get("provider").map(|s| s.as_str()), Some("AI"));
         assert!(!loaded2.common.use_cookies);
+    }
+
+    #[test]
+    fn speed_snaps_to_official_player_presets() {
+        assert_eq!(normalize_speed(1.0), 1.0);
+        assert_eq!(normalize_speed(1.25), 1.25);
+        assert_eq!(normalize_speed(1.5), 1.5);
+        assert_eq!(normalize_speed(2.0), 2.0);
+        assert_eq!(normalize_speed(1.3), 1.25);
+        assert_eq!(normalize_speed(1.8), 2.0);
+        assert_eq!(normalize_speed(0.75), 1.0);
+        assert_eq!(normalize_speed(0.4), 1.0);
+        assert_eq!(normalize_speed(3.5), 2.0);
+        assert_eq!(normalize_speed(f64::NAN), 1.0);
+
+        let tmp = std::env::temp_dir().join(format!("chaoxing_speed_test_{}.ini", std::process::id()));
+        std::fs::write(&tmp, "[common]\nspeed=0.75\n").unwrap();
+        assert_eq!(AppConfig::load_from_file(&tmp).unwrap().common.speed, 1.0);
+        std::fs::write(&tmp, "[common]\nspeed=1.25\n").unwrap();
+        assert_eq!(AppConfig::load_from_file(&tmp).unwrap().common.speed, 1.25);
+        // Windows Notepad writes UTF-8 BOM: [common] must still parse and 1.3 snaps to 1.25.
+        std::fs::write(&tmp, "\u{feff}[common]\nspeed=1.3\nusername=u123\n").unwrap();
+        let cfg_bom = AppConfig::load_from_file(&tmp).unwrap();
+        assert_eq!(cfg_bom.common.speed, 1.25);
+        assert_eq!(cfg_bom.common.username, "u123");
+        std::fs::remove_file(&tmp).ok();
     }
 }

@@ -105,9 +105,12 @@ impl Chaoxing {
         let mut defaults = configparser::ini::IniDefault::default();
         defaults.enable_inline_comments = false;
         let mut ini = configparser::ini::Ini::new_from_defaults(defaults);
-        if ini.load(self.config_file_path().to_string_lossy().to_string()).is_ok() {
-            if let Some(raw) = ini.get("common", "cookies") {
-                self.set_cookies_str(&raw);
+        if let Ok(text) = std::fs::read_to_string(self.config_file_path()) {
+            let clean = text.trim_start_matches('\u{feff}').to_string();
+            if ini.read(clean).is_ok() {
+                if let Some(raw) = ini.get("common", "cookies") {
+                    self.set_cookies_str(&raw);
+                }
             }
         }
     }

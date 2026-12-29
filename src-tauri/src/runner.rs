@@ -78,7 +78,7 @@ pub struct RunnerConfig {
 impl RunnerConfig {
     pub fn from_app_config(cfg: &crate::config::AppConfig) -> Self {
         Self {
-            speed: cfg.common.speed.clamp(1.0, 2.0),
+            speed: crate::config::normalize_speed(cfg.common.speed),
             jobs: cfg.common.jobs.max(1),
             notopen_action: cfg.common.notopen_action.clone(),
             retry_interval: cfg.common.retry_interval.max(0.0),
