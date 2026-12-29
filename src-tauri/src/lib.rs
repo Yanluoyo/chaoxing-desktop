@@ -171,6 +171,24 @@ async fn start_study(app: AppHandle, config: AppConfig, selected_courses: Vec<Co
             return Err("已有任务正在运行，请先停止".to_string());
         }
     }
+    // Optional LLM connectivity check before starting coursework jobs.
+    let check_llm = config
+        .tiku
+        .get("check_llm_connection")
+        .map(|s| s == "true")
+        .unwrap_or(true);
+    if check_llm {
+        let probe_dir = app.state::<AppState>().work_dir.clone();
+        let tiku_probe = TikuManager::from_config(&config.tiku, probe_dir.join("cache.json"));
+        if !tiku_probe.disabled {
+            let ok = tiku_probe.check_llm_connection().await;
+            if !ok {
+                log::warn!("启动前 AI 接口连接检查未通过");
+                return Err("AI 接口连接检查未通过，请检查题库与答题页的接口地址、API Key 和模型名称".into());
+            }
+        }
+    }
+
     let cancel = CancellationToken::new();
     *app.state::<AppState>().running_cancel.lock().unwrap() = Some(cancel.clone());
 

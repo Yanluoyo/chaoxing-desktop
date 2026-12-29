@@ -22,7 +22,7 @@ const PAGE_META = {
   },
   tiku: {
     title: '题库与答题',
-    sub: '配置搜题渠道、回退顺序与答案提交策略',
+    sub: '配置 OpenAI 兼容 AI 接口、模型参数与答案提交策略',
   },
   common: {
     title: '通用设置',
@@ -371,7 +371,7 @@ export default function App() {
     const p = invoke('check_llm_connection', { config }).finally(() => setTestingLlm(false));
     toast.promise(p, {
       loading: '正在测试大模型连接…',
-      success: (ok) => (ok ? '大模型连接正常' : '连接未通过：请检查 Key、模型名或题库启用状态'),
+      success: (ok) => (ok ? '大模型连接正常' : '连接未通过：请检查接口地址、Key 和模型名称是否填写正确'),
       error: (err) => `测试出错：${err}`,
     });
   };

@@ -59,32 +59,16 @@ pub struct AppConfig {
 impl AppConfig {
     pub fn default_tiku() -> BTreeMap<String, String> {
         let pairs = [
-            ("provider", "TikuYanxi"),
+            ("provider", "AI"),
             ("check_llm_connection", "true"),
             ("submit", "false"),
             ("cover_rate", "0.9"),
             ("delay", "1.0"),
-            ("tokens", ""),
-            ("likeapi_search", "false"),
-            ("likeapi_vision", "true"),
-            ("likeapi_model", "glm-4.5-air"),
-            ("likeapi_retry", "true"),
-            ("likeapi_retry_times", "3"),
-            ("url", ""),
-            ("go_authorization", ""),
-            ("go_min_interval", "1.0"),
-            ("go_retry_times", "3"),
-            ("go_retry_backoff", "1.2"),
             ("endpoint", ""),
             ("key", ""),
             ("model", ""),
             ("min_interval_seconds", "3"),
             ("http_proxy", ""),
-            ("siliconflow_key", ""),
-            ("siliconflow_model", "deepseek-ai/DeepSeek-R1"),
-            ("siliconflow_endpoint", "https://api.siliconflow.cn/v1/chat/completions"),
-            ("manual_mode_default", "batch"),
-            ("manual_mode_separator", ";"),
             ("true_list", "正确,对,√,是"),
             ("false_list", "错误,错,×,否,不对,不正确"),
         ];
@@ -174,10 +158,14 @@ impl AppConfig {
         if let Some(tiku) = ini.get_map_ref().get("tiku") {
             for (k, v) in tiku {
                 if let Some(val) = v {
-                    cfg.tiku.insert(k.clone(), val.trim().to_string());
+                    if cfg.tiku.contains_key(k.as_str()) {
+                        cfg.tiku.insert(k.clone(), val.trim().to_string());
+                    }
                 }
             }
         }
+        // Only OpenAI-compatible AI is supported; legacy provider strings are normalized to AI.
+        cfg.tiku.insert("provider".into(), "AI".into());
         if let Some(noti) = ini.get_map_ref().get("notification") {
             for (k, v) in noti {
                 if let Some(val) = v {
@@ -211,8 +199,10 @@ impl AppConfig {
         out.push_str(&format!("target_count={}\n", self.common.target_count));
 
         out.push_str("\n[tiku]\n");
-        for (k, v) in &self.tiku {
-            out.push_str(&format!("{k}={v}\n"));
+        for k in Self::default_tiku().keys() {
+            if let Some(v) = self.tiku.get(k) {
+                out.push_str(&format!("{k}={v}\n"));
+            }
         }
         out.push_str("\n[notification]\n");
         for (k, v) in &self.notification {
@@ -235,22 +225,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ini_roundtrip_preserves_separator_and_types() {
+    fn ini_roundtrip_preserves_types_and_strips_legacy_providers() {
         let mut cfg = AppConfig::with_defaults();
         cfg.common.username = "13800138000".into();
         cfg.common.password = "MyP@ss!".into();
         cfg.common.speed = 1.5;
-        cfg.tiku.insert("manual_mode_separator".into(), ";".into());
         cfg.tiku.insert("tokens".into(), "abc,def".into());
+        cfg.tiku.insert("siliconflow_key".into(), "sf-secret".into());
         let tmp = std::env::temp_dir().join(format!("chaoxing_cfg_test_{}.ini", std::process::id()));
-        cfg.save_to_file(&tmp).unwrap();
+        let text = format!("{}\nlegacy=1\n", cfg.to_ini_string());
+        std::fs::write(&tmp, text).unwrap();
         let loaded = AppConfig::load_from_file(&tmp).unwrap();
+        // Legacy keys are ignored on load and omitted on save.
+        assert!(loaded.tiku.get("tokens").is_none());
+        assert!(loaded.tiku.get("siliconflow_key").is_none());
+        let roundtrip = loaded.to_ini_string();
+        assert!(!roundtrip.contains("siliconflow_key"));
+        assert!(roundtrip.contains("provider=AI"));
+
+        cfg.save_to_file(&tmp).unwrap();
+        let loaded2 = AppConfig::load_from_file(&tmp).unwrap();
         std::fs::remove_file(&tmp).ok();
-        assert_eq!(loaded.common.username, "13800138000");
-        assert_eq!(loaded.common.password, "MyP@ss!");
-        assert_eq!(loaded.common.speed, 1.5);
-        assert_eq!(loaded.tiku.get("manual_mode_separator").map(|s| s.as_str()), Some(";"));
-        assert_eq!(loaded.tiku.get("tokens").map(|s| s.as_str()), Some("abc,def"));
-        assert!(!loaded.common.use_cookies);
+        assert_eq!(loaded2.common.username, "13800138000");
+        assert_eq!(loaded2.common.password, "MyP@ss!");
+        assert_eq!(loaded2.common.speed, 1.5);
+        assert_eq!(loaded2.tiku.get("provider").map(|s| s.as_str()), Some("AI"));
+        assert!(!loaded2.common.use_cookies);
     }
 }

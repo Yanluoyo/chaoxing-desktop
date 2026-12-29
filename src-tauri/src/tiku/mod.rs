@@ -24,18 +24,13 @@ pub struct Question {
 pub trait Provider: Send + Sync {
     fn name(&self) -> &str;
     fn is_disabled(&self) -> bool;
-    fn is_manual(&self) -> bool {
-        false
-    }
-    fn skip_answer_validation(&self) -> bool {
-        false
-    }
     fn true_list(&self) -> Vec<String> {
         default_true_list()
     }
     fn false_list(&self) -> Vec<String> {
         default_false_list()
     }
+    fn set_work_feedback(&self, _feedback: &str) {}
     async fn query_one(&self, q: &Question) -> anyhow::Result<Option<String>>;
     async fn check_llm_connection(&self) -> anyhow::Result<bool> {
         Ok(true)
@@ -154,7 +149,6 @@ pub struct TikuManager {
     pub cover_rate: f64,
     pub true_list: Vec<String>,
     pub false_list: Vec<String>,
-    pub is_manual: bool,
     pub skip_answer_validation: bool,
     pub providers: Vec<Arc<dyn Provider>>,
     pub cache: CacheDao,
@@ -163,7 +157,6 @@ pub struct TikuManager {
 }
 
 impl TikuManager {
-    /// Mirrors `Tiku.get_tiku_from_config` + `init_tiku`.
     pub fn from_config(conf: &BTreeMap<String, String>, cache_path: PathBuf) -> Self {
         let provider_str = conf.get("provider").cloned().unwrap_or_default();
         let names: Vec<String> = provider_str
@@ -172,30 +165,21 @@ impl TikuManager {
             .filter(|s| !s.is_empty())
             .collect();
 
-        const VALID: [&str; 7] = [
-            "TikuYanxi",
-            "TikuGo",
-            "TikuLike",
-            "TikuAdapter",
-            "AI",
-            "SiliconFlow",
-            "TikuManual",
-        ];
+        // Only the OpenAI-compatible AI provider is supported.
+        let valid_names = !names.is_empty() && names.iter().all(|n| n == "AI");
 
         let mut providers: Vec<Arc<dyn Provider>> = Vec::new();
-        let mut disabled = false;
-        if names.is_empty() || names.iter().any(|n| !VALID.contains(&n.as_str())) {
-            disabled = true;
-        } else {
-            for n in &names {
-                match providers::build_provider(n, conf) {
-                    Ok(p) => providers.push(p),
-                    Err(e) => {
-                        log::error!("初始化题库 {n} 失败: {e}");
-                        disabled = true;
-                    }
+        let mut disabled = !valid_names;
+        if valid_names {
+            match providers::build_provider("AI", conf) {
+                Ok(p) => providers.push(p),
+                Err(e) => {
+                    log::error!("初始化 AI 接口失败: {e}");
+                    disabled = true;
                 }
             }
+        } else if !names.is_empty() {
+            log::warn!("不支持的题库配置 provider={provider_str}，已忽略（仅支持 AI）");
         }
         if providers.iter().all(|p| p.is_disabled()) {
             disabled = true;
@@ -214,8 +198,6 @@ impl TikuManager {
             .get("false_list")
             .map(|s| s.split(',').map(|x| x.to_string()).collect())
             .unwrap_or_else(default_false_list);
-        let is_manual = providers.iter().any(|p| p.is_manual());
-        let skip_validation = providers.len() > 1;
 
         Self {
             disabled,
@@ -223,8 +205,7 @@ impl TikuManager {
             cover_rate,
             true_list,
             false_list,
-            is_manual,
-            skip_answer_validation: skip_validation,
+            skip_answer_validation: false,
             providers,
             cache: CacheDao::new(cache_path),
             feedback: tokio::sync::RwLock::new(None),
@@ -250,6 +231,9 @@ impl TikuManager {
         } else {
             Some(feedback.to_string())
         };
+        for p in &self.providers {
+            p.set_work_feedback(feedback);
+        }
     }
 
     pub async fn check_llm_connection(&self) -> bool {
@@ -302,7 +286,7 @@ impl TikuManager {
                         &q.kind,
                         &p.true_list(),
                         &p.false_list(),
-                        p.is_manual() || p.skip_answer_validation(),
+                        self.skip_answer_validation,
                     ) {
                         Some(a)
                     } else {

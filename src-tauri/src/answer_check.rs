@@ -86,7 +86,7 @@ pub fn check_judgement(
 }
 
 /// Validate an answer string for a question type.
-/// `skip_validation` corresponds to `tiku.is_manual or tiku.skip_answer_validation`.
+/// `skip_validation` disables strict similarity validation of AI-returned text.
 pub fn check_answer(
     answer: &str,
     q_type: &str,

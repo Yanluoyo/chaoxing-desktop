@@ -407,17 +407,13 @@ pub fn random_answer(options: &str, q_type: &str) -> String {
 
 fn decide_py_flag(
     submit_param: &str,
-    is_manual_mode: bool,
     cover_rate_pct: f64,
     cover_threshold_rate: f64,
     rollback_times: usize,
 ) -> &'static str {
     if submit_param == "1" {
         "1"
-    } else if is_manual_mode
-        || cover_rate_pct >= cover_threshold_rate * 100.0
-        || rollback_times >= 1
-    {
+    } else if cover_rate_pct >= cover_threshold_rate * 100.0 || rollback_times >= 1 {
         ""
     } else {
         "1"
@@ -532,6 +528,7 @@ pub async fn study_work(
     cancel: &CancellationToken,
 ) -> StudyResult {
     if tiku.disabled {
+        log::warn!("AI 接口未启用（请检查 endpoint、key、model 是否填写完整），跳过章节测验");
         return StudyResult::Success;
     }
 
@@ -648,10 +645,8 @@ pub async fn study_work(
         let cover_rate = (found_answers as f64 / total_questions as f64) * 100.0;
         log::info!("章节检测题库覆盖率： {:.0}%", cover_rate);
 
-        let is_manual_mode = tiku.is_manual || tiku.providers.iter().any(|p| p.is_manual());
         let py_flag = decide_py_flag(
             tiku.get_submit_params(),
-            is_manual_mode,
             cover_rate,
             tiku.cover_rate,
             rollback_times,
@@ -1302,14 +1297,12 @@ mod tests {
     #[test]
     fn test_py_flag_decision_and_form_assembly() {
         // Save-only config always wins.
-        assert_eq!(decide_py_flag("1", true, 100.0, 0.8, 5), "1");
-        // Manual mode forces submit when submit enabled.
-        assert_eq!(decide_py_flag("", true, 10.0, 0.8, 0), "");
+        assert_eq!(decide_py_flag("1", 100.0, 0.8, 5), "1");
         // Full coverage submits.
-        assert_eq!(decide_py_flag("", false, 80.0, 0.8, 0), "");
-        assert_eq!(decide_py_flag("", false, 79.99, 0.8, 0), "1");
+        assert_eq!(decide_py_flag("", 80.0, 0.8, 0), "");
+        assert_eq!(decide_py_flag("", 79.99, 0.8, 0), "1");
         // Rollback forces submit during redo rounds.
-        assert_eq!(decide_py_flag("", false, 10.0, 0.8, 1), "");
+        assert_eq!(decide_py_flag("", 10.0, 0.8, 1), "");
 
         let base = vec![
             ("workId".to_string(), "111".to_string()),
