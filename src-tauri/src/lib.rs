@@ -8,7 +8,6 @@ pub mod course;
 pub mod font;
 pub mod jobs;
 pub mod models;
-pub mod notify;
 pub mod process;
 pub mod runner;
 pub mod standard_names;
@@ -17,7 +16,6 @@ pub mod tiku;
 use client::Chaoxing;
 use config::AppConfig;
 use models::Course;
-use notify::Notifier;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -184,7 +182,7 @@ async fn start_study(app: AppHandle, config: AppConfig, selected_courses: Vec<Co
             let ok = tiku_probe.check_llm_connection().await;
             if !ok {
                 log::warn!("启动前 AI 接口连接检查未通过");
-                return Err("AI 接口连接检查未通过，请检查题库与答题页的接口地址、API Key 和模型名称".into());
+                return Err("AI 接口连接检查未通过，请检查自动答题页的接口地址、API Key 和模型名称".into());
             }
         }
     }
@@ -213,14 +211,12 @@ async fn start_study(app: AppHandle, config: AppConfig, selected_courses: Vec<Co
 
         let cache_path = work_dir.join("cache.json");
         let tiku = Arc::new(TikuManager::from_config(&config.tiku, cache_path));
-        let notifier = Arc::new(Notifier::new(&config.notification));
         let runner_cfg = runner::RunnerConfig::from_app_config(&config);
         let emit_app = app_handle.clone();
 
         runner::run_study(
             cx,
             tiku,
-            notifier,
             runner_cfg,
             selected_courses,
             cancel,
@@ -261,12 +257,6 @@ async fn check_llm_connection(config: AppConfig) -> Result<bool, String> {
     Ok(tiku.check_llm_connection().await)
 }
 
-#[tauri::command]
-async fn test_notification(config: AppConfig) -> Result<bool, String> {
-    let notifier = Notifier::new(&config.notification);
-    Ok(notifier.send("", "chaoxing : 测试外部通知推送成功").await)
-}
-
 pub fn run() {
     let _ = log::set_logger(&LOGGER);
     log::set_max_level(log::LevelFilter::Info);
@@ -298,8 +288,7 @@ pub fn run() {
             start_study,
             stop_study,
             is_running,
-            check_llm_connection,
-            test_notification
+            check_llm_connection
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

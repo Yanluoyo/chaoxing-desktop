@@ -1,7 +1,6 @@
 use crate::client::Chaoxing;
 use crate::jobs::{live, read_doc, video, work};
 use crate::models::{ChapterResult, Course, Job, JobInfo, Point, StudyResult};
-use crate::notify::Notifier;
 use crate::process;
 use crate::tiku::TikuManager;
 use serde::Serialize;
@@ -272,7 +271,6 @@ fn result_str(r: ChapterResult) -> &'static str {
 pub async fn run_study<F>(
     cx: Arc<Chaoxing>,
     tiku: Arc<TikuManager>,
-    notifier: Arc<Notifier>,
     cfg: RunnerConfig,
     courses: Vec<Course>,
     cancel: CancellationToken,
@@ -290,7 +288,7 @@ pub async fn run_study<F>(
         ),
     });
 
-    let result = run_study_inner(&cx, &tiku, &notifier, &cfg, courses, &cancel, &emit).await;
+    let result = run_study_inner(&cx, &tiku, &cfg, courses, &cancel, &emit).await;
     match result {
         Ok(()) => {
             if cancel.is_cancelled() {
@@ -307,12 +305,10 @@ pub async fn run_study<F>(
         }
         Err(e) => {
             log::error!("运行出错: {e}");
-            let msg = format!("chaoxing : 出现错误 Error: {e}");
             emit(AppEvent::RunState {
                 state: "error".to_string(),
                 message: e.to_string(),
             });
-            let _ = notifier.send("", &msg).await;
         }
     }
 }
@@ -330,7 +326,6 @@ where
 async fn run_study_inner<F>(
     cx: &Arc<Chaoxing>,
     tiku: &Arc<TikuManager>,
-    notifier: &Arc<Notifier>,
     cfg: &RunnerConfig,
     courses: Vec<Course>,
     cancel: &CancellationToken,
@@ -500,10 +495,6 @@ where
             }
         ),
     );
-    let _ = notifier
-        .send("", "chaoxing : 所有课程学习任务已完成")
-        .await;
-
     if cfg.add_learning_count {
         for course in &courses {
             if cancel.is_cancelled() {
@@ -528,11 +519,6 @@ where
                     Err(e) => log::warn!("课程 {} 学习次数增加异常: {e}", course.title),
                 }
             }
-        }
-        if !cancel.is_cancelled() {
-            let _ = notifier
-                .send("", "chaoxing : 所有课程章节学习次数增加完成")
-                .await;
         }
     }
     Ok(())

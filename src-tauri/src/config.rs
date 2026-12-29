@@ -53,7 +53,6 @@ impl Default for CommonConfig {
 pub struct AppConfig {
     pub common: CommonConfig,
     pub tiku: BTreeMap<String, String>,
-    pub notification: BTreeMap<String, String>,
 }
 
 impl AppConfig {
@@ -78,21 +77,10 @@ impl AppConfig {
             .collect()
     }
 
-    pub fn default_notification() -> BTreeMap<String, String> {
-        [
-            ("provider".to_string(), "ServerChan".to_string()),
-            ("url".to_string(), String::new()),
-            ("tg_chat_id".to_string(), String::new()),
-        ]
-        .into_iter()
-        .collect()
-    }
-
     pub fn with_defaults() -> Self {
         Self {
             common: CommonConfig::default(),
             tiku: Self::default_tiku(),
-            notification: Self::default_notification(),
         }
     }
 
@@ -166,13 +154,6 @@ impl AppConfig {
         }
         // Only OpenAI-compatible AI is supported; legacy provider strings are normalized to AI.
         cfg.tiku.insert("provider".into(), "AI".into());
-        if let Some(noti) = ini.get_map_ref().get("notification") {
-            for (k, v) in noti {
-                if let Some(val) = v {
-                    cfg.notification.insert(k.clone(), val.trim().to_string());
-                }
-            }
-        }
         Ok(cfg)
     }
 
@@ -203,10 +184,6 @@ impl AppConfig {
             if let Some(v) = self.tiku.get(k) {
                 out.push_str(&format!("{k}={v}\n"));
             }
-        }
-        out.push_str("\n[notification]\n");
-        for (k, v) in &self.notification {
-            out.push_str(&format!("{k}={v}\n"));
         }
         out
     }

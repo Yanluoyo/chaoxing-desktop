@@ -1,42 +1,17 @@
 import React from 'react';
 import { TriangleAlert, PlugZap } from 'lucide-react';
-import { Group, SwitchRow, FieldRow, TextInput, SelectInput } from '../components.jsx';
-
-const PRESETS = [
-  { id: 'custom', label: '自定义接口', endpoint: '', model: '' },
-  { id: 'deepseek', label: 'DeepSeek（深度求索）', endpoint: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  { id: 'qwen', label: '阿里云百炼 · 通义千问', endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  { id: 'openai', label: 'OpenAI', endpoint: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-  { id: 'moonshot', label: 'Moonshot · Kimi', endpoint: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
-  { id: 'zhipu', label: '智谱 GLM', endpoint: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
-];
+import { Group, SwitchRow, FieldRow, TextInput } from '../components.jsx';
 
 export default function TikuView({ config, setTiku, setCommon, onTestLlm, testingLlm }) {
   const tiku = config.tiku;
   const common = config.common;
-
-  const applyPreset = (id) => {
-    const p = PRESETS.find((x) => x.id === id);
-    if (!p || p.id === 'custom') return;
-    setTiku('endpoint', p.endpoint);
-    setTiku('model', p.model);
-  };
 
   return (
     <div className="page-content">
       <div className="settings-grid">
         <div className="settings-col">
           <Group label="AI 接口配置（OpenAI 兼容协议）">
-            <FieldRow label="快速选择服务商" desc="选择后自动填入接口地址和推荐模型，不影响已填写的 Key">
-              <SelectInput
-                value="custom"
-                onChange={applyPreset}
-                options={PRESETS.map((p) => ({ value: p.id, label: p.label }))}
-                ariaLabel="快速选择服务商"
-                width={210}
-              />
-            </FieldRow>
-            <FieldRow label="接口地址 Endpoint" stack>
+            <FieldRow label="接口地址 Endpoint" desc="任意兼容 OpenAI /chat/completions 协议的接口地址" stack>
               <TextInput
                 value={tiku.endpoint}
                 onChange={(v) => setTiku('endpoint', v)}

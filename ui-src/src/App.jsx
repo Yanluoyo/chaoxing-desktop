@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { Tabs, Tooltip } from '@base-ui/react';
 import { Toaster, toast } from 'sonner';
 import {
-  BookOpen, Sparkles, SlidersHorizontal, Bell,
+  BookOpen, Sparkles, SlidersHorizontal,
   FolderOpen, Save, Download, Play, Square, Sun, Moon,
   CircleCheck, CircleX, Info, TriangleAlert, FileCog,
 } from 'lucide-react';
@@ -13,7 +13,6 @@ import { Tip } from './components.jsx';
 import CoursesView, { courseKey } from './views/CoursesView.jsx';
 import TikuView from './views/TikuView.jsx';
 import CommonView from './views/CommonView.jsx';
-import NotifyView from './views/NotifyView.jsx';
 
 const PAGE_META = {
   courses: {
@@ -21,16 +20,12 @@ const PAGE_META = {
     sub: '选择要学习的课程，实时查看章节进度与运行日志',
   },
   tiku: {
-    title: '题库与答题',
+    title: '自动答题',
     sub: '配置 OpenAI 兼容 AI 接口、模型参数与答案提交策略',
   },
   common: {
     title: '通用设置',
     sub: '登录方式、视频倍速、并发数量与签到学习次数',
-  },
-  notify: {
-    title: '外部通知',
-    sub: '学习任务完成或出现异常时推送到你的设备',
   },
 };
 
@@ -69,7 +64,6 @@ export default function App() {
   const [logs, setLogs] = React.useState([]);
 
   const [testingLlm, setTestingLlm] = React.useState(false);
-  const [testingNotify, setTestingNotify] = React.useState(false);
 
   const logIdRef = React.useRef(0);
   const prevRunState = React.useRef('idle');
@@ -246,9 +240,6 @@ export default function App() {
     setConfig((prev) => ({ ...prev, tiku: { ...prev.tiku, [key]: val } }));
   }, []);
 
-  const setNotify = React.useCallback((key, val) => {
-    setConfig((prev) => ({ ...prev, notification: { ...prev.notification, [key]: val } }));
-  }, []);
 
   const handleImportConfig = async () => {
     try {
@@ -376,22 +367,6 @@ export default function App() {
     });
   };
 
-  const handleTestNotify = async () => {
-    if (!config.notification.url) {
-      toast.warning('请先填写推送 URL');
-      return;
-    }
-    setTestingNotify(true);
-    try {
-      const ok = await invoke('test_notification', { config });
-      if (ok) toast.success('测试通知已发送');
-      else toast.error('推送返回失败，请查看运行日志');
-    } catch (err) {
-      toast.error('推送异常', { description: String(err) });
-    } finally {
-      setTestingNotify(false);
-    }
-  };
 
   const selectedSet = React.useMemo(() => new Set(Object.keys(selectedMap)), [selectedMap]);
   const chapterList = React.useMemo(() => Array.from(chapters.values()).reverse(), [chapters]);
@@ -408,11 +383,8 @@ export default function App() {
         >
           <aside className="sidebar">
             <div className="brand">
-              <div className="brand-mark">超</div>
-              <div>
-                <div className="brand-title">超星助手</div>
-                <div className="brand-sub">学习通任务工作台</div>
-              </div>
+              <div className="brand-title">超星助手</div>
+              <div className="brand-sub">超星学习通任务工作台</div>
             </div>
 
             <div className="nav-label">工作台</div>
@@ -425,15 +397,11 @@ export default function App() {
               </Tabs.Tab>
               <Tabs.Tab value="tiku" className="nav-item">
                 <Sparkles size={15.5} strokeWidth={1.8} />
-                题库与答题
+                自动答题
               </Tabs.Tab>
               <Tabs.Tab value="common" className="nav-item">
                 <SlidersHorizontal size={15.5} strokeWidth={1.8} />
                 通用设置
-              </Tabs.Tab>
-              <Tabs.Tab value="notify" className="nav-item">
-                <Bell size={15.5} strokeWidth={1.8} />
-                外部通知
               </Tabs.Tab>
             </Tabs.List>
 
@@ -595,16 +563,6 @@ export default function App() {
                 </div>
               )}
 
-              {tab === 'notify' && config && (
-                <div className="panel-fade">
-                  <NotifyView
-                    config={config}
-                    setNotify={setNotify}
-                    onTestNotify={handleTestNotify}
-                    testing={testingNotify}
-                  />
-                </div>
-              )}
             </div>
           </div>
         </Tabs.Root>
