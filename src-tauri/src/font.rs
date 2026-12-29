@@ -558,40 +558,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_vectors_from_fonttools() {
-        // Tests run from src-tauri directory
-        let arial = std::fs::read(r"C:\Windows\Fonts\arial.ttf").expect("arial.ttf");
-        let simhei = std::fs::read(r"C:\Windows\Fonts\simhei.ttf").expect("simhei.ttf");
-        let arial_map = {
-            let f = Ttf::parse(&arial).unwrap();
+    fn test_vectors_synthetic_fonts() {
+        // Self-contained synthetic TTFs (simple + composite outlines, post 2.0 & post 3.0).
+        // Embedded via include_bytes! so tests never depend on host Windows fonts.
+        let post2_bytes = include_bytes!("../tests/fixtures/fixture_post2.ttf");
+        let post3_bytes = include_bytes!("../tests/fixtures/fixture_post3.ttf");
+
+        let build_map = |bytes: &[u8]| {
+            let f = Ttf::parse(bytes).unwrap();
             let mut m = HashMap::new();
             for (gid, name) in f.glyph_order.iter().enumerate() {
                 m.insert(name.clone(), f.glyph_hash(gid).unwrap());
             }
             m
         };
-        let simhei_map = {
-            let f = Ttf::parse(&simhei).unwrap();
-            let mut m = HashMap::new();
-            for (gid, name) in f.glyph_order.iter().enumerate() {
-                m.insert(name.clone(), f.glyph_hash(gid).unwrap());
-            }
-            m
-        };
+        let post2_map = build_map(post2_bytes);
+        let post3_map = build_map(post3_bytes);
+        // Also verify the public font2map entry produces identical uni* hashes.
+        let f2p2 = font2map(post2_bytes).unwrap();
+        let f2p3 = font2map(post3_bytes).unwrap();
 
         let vectors: HashMap<String, String> = serde_json::from_str(include_str!(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/font_test_vectors.json")
+            "../tests/fixtures/font_test_vectors.json"
         ))
         .unwrap();
         assert!(vectors.len() >= 100);
         for (k, expected_hash) in &vectors {
             let (file, name) = k.split_once(':').unwrap();
-            let got = if file == "arial.ttf" {
-                arial_map.get(name)
+            let got = if file == "post2" {
+                post2_map.get(name)
             } else {
-                simhei_map.get(name)
+                post3_map.get(name)
             };
             assert_eq!(got.map(|s| s.as_str()), Some(expected_hash.as_str()), "mismatch for {k}");
+            let pub_got = if file == "post2" { f2p2.get(name) } else { f2p3.get(name) };
+            assert_eq!(pub_got.map(|s| s.as_str()), Some(expected_hash.as_str()), "font2map mismatch for {k}");
         }
     }
 
